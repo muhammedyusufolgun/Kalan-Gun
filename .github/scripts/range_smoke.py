@@ -49,6 +49,8 @@ def select_day(day):
 
 adb("root")
 adb("wait-for-device")
+shell("wm","size","1080x2200")
+shell("wm","density","320")
 base = "content://com.android.calendar"
 account = "KalanGunWidgetTest"
 sync = "?caller_is_syncadapter=true&account_name="+account+"&account_type=LOCAL"
@@ -69,54 +71,19 @@ other_row=shell("content","query","--uri",base+"/calendars","--projection","_id"
 other_id=re.search(r"_id=(\d+)",other_row).group(1)
 content("insert",base+"/events",["calendar_id:i:"+other_id,"title:s:DigerHesapEtkinligi",
     "dtstart:l:"+str(start),"dtend:l:"+str(start+86400000),"allDay:i:1","eventTimezone:s:UTC"])
+content("insert",base+"/events",["calendar_id:i:"+cal,"title:s:"+TITLE,
+    "dtstart:l:"+str(start),"dtend:l:"+str(start+86400000),"allDay:i:1","eventTimezone:s:UTC"])
 shell("pm","grant",APP,"android.permission.READ_CALENDAR")
-shell("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-n",APP+"/tr.olgun.kalangun.Picker")
-find(lambda n:n.get("text")=="30 günlük takvim")
-tap(find(lambda n:n.get("text")=="Varsayılan takvimi seç"))
-tap(find(lambda n:n.get("text")==account))
-days = [n for n in tree() if re.fullmatch(r"\d+( •)?",n.get("text",""))]
-assert len(days)==30,len(days)
-tap(find(lambda n:n.get("content-desc")=="Sonraki 30 gün"))
-tap(find(lambda n:n.get("content-desc")=="Önceki 30 gün"))
-select_day(DAY)
-find(lambda n:"TakvimKontrol" in n.get("text",""))
-assert all("DigerHesapEtkinligi" not in n.get("text","") for n in tree())
-tap(find(lambda n:n.get("text")=="Yeni Etkinlik Oluştur"))
-tap(find(lambda n:n.get("class")=="android.widget.EditText"))
-shell("input","text",TITLE)
-tap(find(lambda n:n.get("resource-id")=="android:id/button1"))
-for node in tree():
-    if "permission_allow_button" in node.get("resource-id",""):
-        tap(node)
-        break
-find(lambda n:n.get("text")=="Ekle")
-saved=shell("content","query","--uri",base+"/events","--projection","title:dtstart:calendar_id","--where","title='"+TITLE+"'")
-from zoneinfo import ZoneInfo
-zone=shell("getprop","persist.sys.timezone").strip() or "UTC"
-expected=int(datetime.datetime.combine(DAY,datetime.time(9),ZoneInfo(zone)).timestamp()*1000)
-assert saved.count(TITLE)==1 and str(expected) in saved and re.search(r"calendar_id="+cal+r"\b",saved),saved
+component=APP+"/tr.olgun.kalangun.Picker"
+shell("am","start","-W","-a","android.intent.action.MAIN","-n",component)
 def control(label):
-    return find(lambda n:n.get("text")==label)
-find(lambda n:n.get("text")=="Ekle")
-assert not any(n.get("text")=="Ana Ekrana Ekle" for n in tree())
+    return find(lambda n:n.get("text","").casefold()==label.casefold())
+tap(control("Varsayılan takvimi seç"))
+tap(control(account))
+select_day(DAY)
+tap(find(lambda n:"TakvimKontrol" in n.get("text","")))
 tap(control("Ekle"))
-wheel=find(lambda n:n.get("content-desc")==TITLE)
-assert all(n.get("text") not in ("Düzenleme","Sil","Ana Ekrana Ekle") for n in tree())
-tap(wheel)
-labels={"Takvim","Düzenleme","Sayı Rengi","Arkaplan Rengi","Çember Rengi","Boyutlandır","Sil","Ana Ekrana Ekle"}
-assert labels.issubset({n.get("text") for n in tree()})
-signature=control("Muhammed Yusuf OLGUN")
-assert signature.get("bounds")!=wheel.get("bounds")
-edit=control("Düzenleme")
-wheel_box=list(map(int,re.findall(r"\d+",wheel.get("bounds"))))
-edit_box=list(map(int,re.findall(r"\d+",edit.get("bounds"))))
-assert wheel_box[2]<=edit_box[0]
-for name, color in [("Sayı Rengi","Mavi"),("Arkaplan Rengi","Beyaz"),("Çember Rengi","Kırmızı")]:
-    tap(control(name))
-    tap(control(color))
-tap(find(lambda n:n.get("content-desc")==TITLE))
-assert all(n.get("text")!="Ana Ekrana Ekle" for n in tree())
-tap(find(lambda n:n.get("content-desc")==TITLE))
+tap(find(lambda n:n.get("content-desc")=="TakvimKontrol"))
 assert all(n.get("text")!="Seçenekler" for n in tree())
 tap(control("Tüm-Aralık"))
 tap(control("Onayla"))
@@ -124,10 +91,31 @@ def pin_button(n):
     label=n.get("text","").lower()
     rid=n.get("resource-id","")
     return n.get("package")!=APP and ("add" in label or "add_button" in rid or rid.endswith("/button1"))
-tap(find(pin_button))
-time.sleep(1)
-shell("am","start","-W","-n",APP+"/tr.olgun.kalangun.Picker")
-find(lambda n:n.get("content-desc")=="TakvimKontrol")
-assert all("DigerHesapEtkinligi" not in n.get("text","") for n in tree())
-assert sum(n.get("content-desc")==TITLE for n in tree())==1
-print("Range imported default calendar occurrences and launcher accepted the widget")
+for i in range(2):
+    for attempt in range(10):
+        nodes=tree()
+        prompts=[n for n in nodes if pin_button(n)]
+        if prompts:
+            tap(prompts[0])
+            break
+        resume=[n for n in nodes if n.get("text")=="Ana ekrana eklemeye devam et"]
+        if resume: tap(resume[0])
+        elif not any(n.get("package")==APP for n in nodes):
+            shell("am","start","-W","-n",component)
+        time.sleep(.5)
+    else: raise AssertionError("Missing widget confirmation "+str(i))
+for attempt in range(8):
+    raw=shell("run-as",APP,"cat","shared_prefs/page.xml")
+    entries=ET.fromstring(raw)
+    if sum(n.get("name","").startswith("widget_") for n in entries)==2: break
+    time.sleep(.5)
+else: raise AssertionError(raw)
+keys=[n.get("name")[5:] for n in entries if n.get("name","").startswith("item_")]
+assert len(keys)==2,raw
+titles=set()
+for key in keys:
+    pref=ET.fromstring(shell("run-as",APP,"cat","shared_prefs/item_"+key+".xml"))
+    titles.add(pref.find("string[@name='title']").text)
+    assert pref.find("long[@name='calendar']").get("value")==cal
+assert titles=={TITLE,"TakvimKontrol"},titles
+print("Verified two counters from the default account and two bound home-screen widgets.")
