@@ -11,7 +11,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 class CalendarEvent {
-    String title="Etkinlik"; long time; boolean all;
+    String title="Etkinlik"; long time, calendarId=-1, eventId=-1; boolean all;
     static CalendarEvent picked(Context c, Intent i) throws IOException {
         Uri uri=i.getData();
         if(uri==null || !"content".equals(uri.getScheme()) || !CalendarContract.AUTHORITY.equals(uri.getAuthority())) throw new IOException();

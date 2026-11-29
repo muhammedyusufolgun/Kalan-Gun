@@ -32,12 +32,26 @@ public class Counter extends AppWidgetProvider {
         }
         return ref;
     }
-    static String save(Context c,String key,String title,long time,boolean all) {
-        if(key.isEmpty()) key=UUID.randomUUID().toString();
-        event(c,key).edit().putString("title",title).putLong("begin",time).putBoolean("all",all)
+    static String save(Context c,String key,CalendarEvent value) {
+        boolean creating=key.isEmpty();
+        if(creating) key=UUID.randomUUID().toString();
+        SharedPreferences.Editor item=event(c,key).edit();
+        if(creating && index(c).contains("number")) copyColors(index(c),item);
+        item.putLong("calendar",value.calendarId).putLong("event",value.eventId)
+            .putString("title",value.title).putLong("begin",value.time).putBoolean("all",value.all)
             .putLong("start",LocalDate.now().toEpochDay()).apply();
         index(c).edit().putBoolean("item_"+key,true).apply();
-        refresh(c); return key;
+        return key;
+    }
+    static void copyColors(SharedPreferences source,SharedPreferences.Editor dest){
+        dest.putInt("back",source.getInt("back",BACK)).putInt("ring",source.getInt("ring",RING))
+            .putInt("number",source.getInt("number",NUMBER));
+    }
+    static void setColor(Context c,String key,String prop,int value){
+        SharedPreferences e=event(c,key);
+        e.edit().putInt(prop,value).apply();
+        SharedPreferences.Editor defaults=index(c).edit();
+        copyColors(e,defaults);defaults.apply();
     }
     static void bind(Context c,int id,String key) {
         if(!owns(c,id) || !event(c,key).contains("begin")) return;
@@ -55,10 +69,10 @@ public class Counter extends AppWidgetProvider {
         boolean ready=e.contains("begin");
         long today=LocalDate.now().toEpochDay(), end=day(e).toEpochDay(), left=Math.max(0,end-today);
         boolean done=ready && (e.getBoolean("all",false)?today>=end:System.currentTimeMillis()>=e.getLong("begin",0));
-        int ring=done?0xffff3030:e.getInt("ring",RING);
+        int ring=e.getInt("ring",done?0xffff3030:RING);
         Bitmap b=Bitmap.createBitmap(360,360,Bitmap.Config.ARGB_8888);
         Canvas canvas=new Canvas(b); Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(done?0xffbc141e:e.getInt("back",BACK)); canvas.drawCircle(180,180,177,p);
+        p.setColor(e.getInt("back",done?0xffbc141e:BACK)); canvas.drawCircle(180,180,177,p);
         RectF bounds=new RectF(12,12,348,348);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(15); p.setColor(ring); p.setAlpha(55); canvas.drawOval(bounds,p);
         p.setAlpha(255); p.setStrokeCap(Paint.Cap.ROUND);
@@ -66,7 +80,7 @@ public class Counter extends AppWidgetProvider {
         float fraction=done?1:Math.min(1f,(float)left/span);
         canvas.drawArc(bounds,-90,360*fraction,false,p);
         String value=ready?Long.toString(left):"+";
-        p.setStyle(Paint.Style.FILL); p.setColor(done?Color.WHITE:e.getInt("number",NUMBER));
+        p.setStyle(Paint.Style.FILL); p.setColor(e.getInt("number",done?Color.WHITE:NUMBER));
         p.setTextAlign(Paint.Align.CENTER); p.setTypeface(Typeface.DEFAULT_BOLD); p.setTextSize(142);
         if(p.measureText(value)>255) p.setTextSize(142*255/p.measureText(value));
         canvas.drawText(value,180,180-(p.ascent()+p.descent())/2,p);

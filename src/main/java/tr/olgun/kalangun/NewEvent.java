@@ -58,17 +58,20 @@ public class NewEvent extends DialogFragment {
     void saveEvent(){
         boolean all=allDay.isChecked();ZoneId zone=all?ZoneOffset.UTC:ZoneId.systemDefault();LocalDate day=LocalDate.ofEpochDay(date);
         ZonedDateTime start=all?day.atStartOfDay(zone):day.atTime(hour,minute).atZone(zone);
-        CalendarEvent e=new CalendarEvent();e.title=title.getText().toString().trim();e.time=start.toInstant().toEpochMilli();e.all=all;
+        CalendarEvent e=new CalendarEvent();e.title=title.getText().toString().trim();e.time=start.toInstant().toEpochMilli();e.all=all;e.calendarId=calendarId;
         ContentValues values=new ContentValues();values.put(Events.CALENDAR_ID,calendarId);
         values.put(Events.TITLE,e.title);values.put(Events.DTSTART,e.time);
         values.put(Events.DTEND,(all?start.plusDays(1):start.plusHours(1)).toInstant().toEpochMilli());
         values.put(Events.ALL_DAY,all?1:0);values.put(Events.EVENT_TIMEZONE,all?"UTC":zone.getId());
         try{
-            ActiveCalendar current=ActiveCalendar.selected(getActivity(),ActiveCalendar.available(getActivity()));
+            ActiveCalendar current=null;
+            for(ActiveCalendar a:ActiveCalendar.available(getActivity()))if(a.id==calendarId){current=a;break;}
             if(current==null||current.id!=calendarId||!current.writable){
                 Toast.makeText(getActivity(),"Kayıt takvimi değişti. Takvimi yeniden açın.",Toast.LENGTH_LONG).show();return;
             }
-            if(getActivity().getContentResolver().insert(Events.CONTENT_URI,values)==null)throw new IllegalStateException();
+            android.net.Uri saved=getActivity().getContentResolver().insert(Events.CONTENT_URI,values);
+            if(saved==null)throw new IllegalStateException();
+            e.eventId=android.content.ContentUris.parseId(saved);
         }catch(RuntimeException ex){Toast.makeText(getActivity(),"Etkinlik kaydedilemedi. Takvim iznini ve seçilen takvimi kontrol edin.",Toast.LENGTH_LONG).show();return;}
         Picker p=(Picker)getActivity();DialogFragment days=(DialogFragment)getFragmentManager().findFragmentByTag("days");
         dismiss();if(days!=null)days.dismiss();p.accept(e);

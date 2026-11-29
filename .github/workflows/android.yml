@@ -14,7 +14,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - run: gradle clean testReleaseUnitTest assembleRelease
+      - run: gradle clean testReleaseUnitTest assembleRelease assembleDebug
+      - name: Kurulabilir APK'yı doğrula
+        run: |
+          cp build/outputs/apk/debug/*.apk Kalan-Gun.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify Kalan-Gun.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kalan-Gun-1.10
+          path: Kalan-Gun.apk
       - name: Yerel yayın imzası için SDK aracını hazırla
         if: startsWith(github.ref, 'refs/heads/release/')
         uses: actions/upload-artifact@v4
@@ -53,3 +61,13 @@ jobs:
         with:
           name: Kalan-Gun
           path: download/Kalan-Gun.apk
+      - name: Enable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install Kalan-Gun.apk
+            python3 .github/scripts/range_smoke.py

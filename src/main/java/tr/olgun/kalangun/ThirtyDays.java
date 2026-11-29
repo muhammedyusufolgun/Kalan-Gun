@@ -16,7 +16,7 @@ import java.util.concurrent.*;
 public class ThirtyDays extends DialogFragment {
     static final Locale TR=Locale.forLanguageTag("tr");
     static final DateTimeFormatter DATE=DateTimeFormatter.ofPattern("d MMM",TR);
-    long first, chosen;
+    long first, chosen, calendarId;
     LinearLayout body;
     Map<Long,List<CalendarEvent>> events=new HashMap<>();
     ExecutorService reader;
@@ -26,7 +26,9 @@ public class ThirtyDays extends DialogFragment {
     ActiveCalendar active;
     int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     @Override public Dialog onCreateDialog(Bundle state){
-        first=state==null?LocalDate.now().toEpochDay():state.getLong("first");
+        Bundle args=getArguments();
+        first=state==null?args.getLong("day",LocalDate.now().toEpochDay()):state.getLong("first");
+        calendarId=state==null?args.getLong("calendar",-1):state.getLong("calendar",-1);
         chosen=state==null?first:state.getLong("chosen");
         reader=Executors.newSingleThreadExecutor();
         ScrollView sc=new ScrollView(getActivity());body=new LinearLayout(getActivity());
@@ -47,7 +49,7 @@ public class ThirtyDays extends DialogFragment {
         form.setArguments(args);form.show(getFragmentManager(),"create-event");
     }
     void load(){
-        final long from=first; final int version=++generation;
+        final long from=first, requested=calendarId; final int version=++generation;
         Context context=getActivity().getApplicationContext();
         active=null;options=Collections.emptyList();events.clear();status="Etkinlikler yükleniyor…";render();
         reader.execute(()->{
@@ -60,13 +62,14 @@ public class ThirtyDays extends DialogFragment {
             try{
                 calendars=ActiveCalendar.available(context);
                 selected=ActiveCalendar.selected(context,calendars);
+                for(ActiveCalendar c:calendars)if(c.id==requested){selected=c;break;}
                 if(selected==null)error=calendars.isEmpty()?"Etkin bir takvim bulunamadı.":"Varsayılan hesabınızın takvimini seçin.";
-                else try(Cursor rows=context.getContentResolver().query(uri.build(),new String[]{Instances.TITLE,Instances.BEGIN,Instances.ALL_DAY},
+                else try(Cursor rows=context.getContentResolver().query(uri.build(),new String[]{Instances.TITLE,Instances.BEGIN,Instances.ALL_DAY,Instances.EVENT_ID},
                     Instances.CALENDAR_ID+"=?",new String[]{Long.toString(selected.id)},Instances.BEGIN+" ASC")){
                 if(rows==null)throw new IllegalStateException();
                 while(rows.moveToNext()){
                     CalendarEvent e=new CalendarEvent();String title=rows.getString(0);
-                    e.title=title==null||title.isEmpty()?"Etkinlik":title;e.time=rows.getLong(1);e.all=rows.getInt(2)!=0;
+                    e.calendarId=selected.id;e.eventId=rows.getLong(3);e.title=title==null||title.isEmpty()?"Etkinlik":title;e.time=rows.getLong(1);e.all=rows.getInt(2)!=0;
                     long day=Instant.ofEpochMilli(e.time).atZone(e.all?ZoneOffset.UTC:ZoneId.systemDefault()).toLocalDate().toEpochDay();
                     if(day>=from&&day<from+30) result.computeIfAbsent(day,k->new ArrayList<>()).add(e);
                 }
@@ -93,7 +96,7 @@ public class ThirtyDays extends DialogFragment {
                 List<ActiveCalendar> choices=new ArrayList<>(options);String[] names=new String[choices.size()];
                 for(int n=0;n<choices.size();n++)names[n]=choices.get(n).label();
                 new AlertDialog.Builder(getActivity()).setTitle("Varsayılan takvim").setItems(names,(dialog,n)->{
-                    choices.get(n).remember(getActivity());load();
+                    calendarId=choices.get(n).id;choices.get(n).remember(getActivity());load();
                 }).show();
             });
         } else if(active!=null)body.addView(text(active.label(),14));
@@ -128,6 +131,6 @@ public class ThirtyDays extends DialogFragment {
             b.setOnClickListener(v->{Picker p=(Picker)getActivity();dismiss();p.accept(e);});
         }
     }
-    @Override public void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putLong("first",first);b.putLong("chosen",chosen);}
+    @Override public void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putLong("calendar",calendarId);b.putLong("first",first);b.putLong("chosen",chosen);}
     @Override public void onDestroy(){generation++;if(reader!=null)reader.shutdownNow();body=null;super.onDestroy();}
 }

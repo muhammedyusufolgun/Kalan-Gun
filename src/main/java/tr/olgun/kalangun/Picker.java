@@ -29,11 +29,11 @@ public class Picker extends Activity {
         Intent i=getIntent(); widget=i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,0);
         if(!Counter.owns(this,widget)) widget=0;
         configuring=AppWidgetManager.ACTION_APPWIDGET_CONFIGURE.equals(i.getAction());
-        if(state!=null){target=state.getString("target","");resizing=state.getString("size",""); editing=state.getString("editing","");
+        if(state!=null){rangeKey=state.getString("rangeKey","");target=state.getString("target","");resizing=state.getString("size",""); editing=state.getString("editing","");
             if(state.containsKey("draftTitle")){
                 pending=new CalendarEvent();
                 pending.title=state.getString("draftTitle"); pending.time=state.getLong("draftTime");
-                pending.all=state.getBoolean("draftAll");
+                pending.eventId=state.getLong("draftEvent",-1);pending.calendarId=state.getLong("draftCalendar",-1);pending.all=state.getBoolean("draftAll");
             }
         }
         setResult(RESULT_CANCELED);
@@ -62,7 +62,7 @@ public class Picker extends Activity {
         }else if(widget==0 && Intent.ACTION_MAIN.equals(i.getAction())) calendar("");
         else if(widget!=0){
             String existing=Counter.linked(this,widget);
-            if(existing.isEmpty()) calendar(""); else if(!configuring){editing=existing;show();}
+            if(existing.isEmpty()) calendar(""); else if(!configuring){editing=existing;calendar(existing);}
         }
     }
     void calendar(String key){
@@ -72,10 +72,20 @@ public class Picker extends Activity {
             return;
         }
         if(getFragmentManager().findFragmentByTag("days")==null)
-            new ThirtyDays().show(getFragmentManager(),"days");
+            {
+                Bundle args=new Bundle();
+                SharedPreferences e=Counter.event(this,key);
+                if(e.contains("begin")){args.putLong("day",Counter.day(e).toEpochDay());args.putLong("calendar",e.getLong("calendar",-1));}
+                ThirtyDays days=new ThirtyDays();days.setArguments(args);days.show(getFragmentManager(),"days");
+            }
     }
     @Override public void onRequestPermissionsResult(int code,String[] names,int[] results){
         super.onRequestPermissionsResult(code,names,results);
+        if(code==RANGE_PERMISSION){
+            if(results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED)range(rangeKey);
+            else notice("Tüm-Aralık için takvim okuma izni gerekiyor.");
+            return;
+        }
         if(code!=PERMISSION)return;
         if(results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED)calendar(target);
         else new AlertDialog.Builder(this).setMessage("30 günlük görünüm için takvim okuma izni gerekiyor.")
@@ -90,7 +100,8 @@ public class Picker extends Activity {
         if(pending==null)return;
         CalendarEvent event=pending;
         pending=null;
-        String key=Counter.save(this,target,event.title,event.time,event.all);
+        String key=Counter.save(this,target,event);
+        Counter.refresh(this);
         target="";resizing="";editing="";
         if(widget!=0)Counter.bind(this,widget,key);
         if(configuring){finishConfiguration();return;}
@@ -109,13 +120,14 @@ public class Picker extends Activity {
     }
     void show(){
         page.removeAllViews();
-        Button calendarButton=button("Takvim",()->calendar(""));
-        calendarButton.setTextColor(Color.BLACK); calendarButton.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        Button calendarButton=button("Kalan Gün",()->calendar(editing));
+        calendarButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.BLACK));calendarButton.setTextColor(Color.WHITE); calendarButton.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         page.addView(calendarButton);
+        if(!pinQueue().isEmpty())page.addView(button("Ana ekrana eklemeye devam et",()->{pinInFlight=false;nextPin();}));
         if(pending!=null){
             TextView title=new TextView(this); title.setText(pending.title);title.setTextSize(17);
             title.setTextColor(Color.BLACK);page.addView(title);
-            Button add=button("Ekle",this::addSelected);add.setTextColor(Color.BLACK);
+            Button add=button(target.isEmpty()?"Ekle":"Kaydet",this::addSelected);add.setTextColor(Color.BLACK);
             add.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             page.addView(add);
         }
@@ -143,6 +155,7 @@ public class Picker extends Activity {
         if(!editing.equals(key))return;
         LinearLayout actions=new LinearLayout(this);actions.setPadding(dp(6),0,0,0);actions.setOrientation(1);
         row.addView(actions,new LinearLayout.LayoutParams(0,-2,1));
+        actions.addView(button("Tüm-Aralık",()->range(key)));
         actions.addView(button("Takvim",()->calendar(key)));
         actions.addView(button("Düzenleme",()->colors(key)));
             actions.addView(button("Sayı Rengi",()->palette(key,"number","Sayı Rengi")));
@@ -191,15 +204,73 @@ public class Picker extends Activity {
         String[] labels={"Beyaz","Siyah","Lacivert","Mavi","Turkuaz","Yeşil","Sarı","Turuncu","Kırmızı","Mor","Gri"};
         int[] values={-1,Color.BLACK,0xff14263d,0xff2474da,0xff38d3ff,0xff229955,0xffffce28,0xffff8728,0xffe22938,0xff8946ce,0xff778492};
         new AlertDialog.Builder(this).setTitle(name).setItems(labels,(d,n)->{
-            Counter.event(this,key).edit().putInt(prop,values[n]).apply();Counter.refresh(this);show();
+            Counter.setColor(this,key,prop,values[n]);Counter.refresh(this);show();
         }).show();
     }
     void delete(String key,boolean confirmed){
         new AlertDialog.Builder(this).setTitle(confirmed?"Silmeyi onayla":"Etkinliği sil")
             .setMessage(confirmed?"Kalan Gün sayfasındaki bu sayaç silinsin mi?":Counter.event(this,key).getString("title","Etkinlik")+" silinsin mi?")
             .setNegativeButton("Vazgeç",null).setPositiveButton(confirmed?"Sil":"Devam",(d,w)->{
-                if(confirmed){Counter.remove(this,key);resizing="";show();}else delete(key,true);
+                if(confirmed){Counter.remove(this,key);editing="";target="";pending=null;resizing="";show();}else delete(key,true);
             }).show();
+    }
+    private static final int RANGE_PERMISSION=33;
+    boolean pinInFlight;
+    String rangeKey="";
+    final SharedPreferences.OnSharedPreferenceChangeListener pinsChanged=(prefs,name)->{
+        if(name!=null && name.startsWith("widget_")){
+            pinInFlight=false;
+            timer.post(()->{if(!isFinishing()&&!isDestroyed()&&hasWindowFocus())nextPin();});
+        }
+    };
+    void range(String key){
+        rangeKey=key;
+        if(checkSelfPermission(Manifest.permission.READ_CALENDAR)!=PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{Manifest.permission.READ_CALENDAR},RANGE_PERMISSION);return;
+        }
+        new EventRange(this,Counter.day(Counter.event(this,key))).show();
+    }
+    void importEvents(List<CalendarEvent> events){
+        if(events.isEmpty()){notice("Bu aralıkta etkinlik bulunamadı.");return;}
+        Map<String,String> known=new HashMap<>();
+        for(String key:keys()){
+            SharedPreferences e=Counter.event(this,key);
+            if(e.getLong("event",-1)>=0)known.put(e.getLong("calendar",-1)+"/"+e.getLong("event",-1)+"/"+e.getLong("begin",0),key);
+        }
+        LinkedHashSet<String> queue=new LinkedHashSet<>(pinQueue());
+        for(CalendarEvent e:events){
+            String occurrence=e.calendarId+"/"+e.eventId+"/"+e.time;
+            String key=known.get(occurrence);
+            if(key==null){key=Counter.save(this,"",e);known.put(occurrence,key);}
+            queue.add(key);
+        }
+        saveQueue(queue);show();nextPin();
+    }
+    List<String> pinQueue(){
+        String saved=idx().getString("rangePins","");
+        return saved.isEmpty()?new ArrayList<>():new ArrayList<>(Arrays.asList(saved.split(",")));
+    }
+    void saveQueue(Collection<String> keys){idx().edit().putString("rangePins",android.text.TextUtils.join(",",keys)).apply();}
+    void nextPin(){
+        List<String> queue=pinQueue();
+        if(queue.isEmpty())return;
+        Set<String> bound=new HashSet<>();
+        for(int id:Counter.widgets(this))bound.add(Counter.linked(this,id));
+        queue.removeIf(key->bound.contains(key)||!Counter.event(this,key).contains("begin"));
+        saveQueue(queue);show();
+        if(queue.isEmpty()||pinInFlight)return;
+        pinInFlight=true;
+        pin(queue.get(0));
+    }
+    @Override public void onWindowFocusChanged(boolean focus){
+        super.onWindowFocusChanged(focus);
+        if(focus && page!=null){
+            List<String> queue=pinQueue();
+            if(!queue.isEmpty()){
+                String first=queue.get(0);
+                for(int id:Counter.widgets(this))if(first.equals(Counter.linked(this,id))){pinInFlight=false;nextPin();break;}
+            }
+        }
     }
     void pin(String key){
         if(!AppWidgetManager.getInstance(this).isRequestPinAppWidgetSupported()){
@@ -213,10 +284,10 @@ public class Picker extends Activity {
             callback.cancel();notice("Ana ekranın Widget’lar menüsünden ekleyin.");
         }
     }
-    @Override protected void onResume(){super.onResume();redraw.run();}
-    @Override protected void onPause(){timer.removeCallbacks(redraw);super.onPause();}
+    @Override protected void onResume(){super.onResume();idx().registerOnSharedPreferenceChangeListener(pinsChanged);redraw.run();}
+    @Override protected void onPause(){idx().unregisterOnSharedPreferenceChangeListener(pinsChanged);timer.removeCallbacks(redraw);super.onPause();}
     @Override protected void onSaveInstanceState(Bundle b){
-        super.onSaveInstanceState(b);b.putString("target",target);b.putString("size",resizing);b.putString("editing",editing);
-        if(pending!=null){b.putString("draftTitle",pending.title);b.putLong("draftTime",pending.time);b.putBoolean("draftAll",pending.all);}
+        super.onSaveInstanceState(b);b.putString("rangeKey",rangeKey);b.putString("target",target);b.putString("size",resizing);b.putString("editing",editing);
+        if(pending!=null){b.putLong("draftCalendar",pending.calendarId);b.putLong("draftEvent",pending.eventId);b.putString("draftTitle",pending.title);b.putLong("draftTime",pending.time);b.putBoolean("draftAll",pending.all);}
     }
 }

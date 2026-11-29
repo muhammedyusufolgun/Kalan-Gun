@@ -2,12 +2,13 @@ plugins { id 'com.android.application' version '8.9.2' }
 android {
     namespace 'tr.olgun.kalangun'
     compileSdk 35
+    buildTypes { debug { applicationIdSuffix ".test" } }
     defaultConfig {
         applicationId 'tr.olgun.kalangun'
         minSdk 26
         targetSdk 35
-        versionCode 9
-        versionName '1.8'
+        versionCode 11
+        versionName '1.10'
     }
 }
 
