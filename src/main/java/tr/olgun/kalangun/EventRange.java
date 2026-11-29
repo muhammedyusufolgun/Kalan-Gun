@@ -19,6 +19,7 @@ import java.util.List;
 
 final class EventRange {
     final LocalDate[] dates;
+    final java.time.LocalTime[] times={java.time.LocalTime.MIN,java.time.LocalTime.of(23,59)};
     final Picker picker;
     final DateTimeFormatter format=DateTimeFormatter.ofPattern("dd.MM.yyyy");
     EventRange(Picker picker,LocalDate initial){
@@ -38,14 +39,27 @@ final class EventRange {
         });
         return button;
     }
+    Button timeButton(int index){
+        Button button=new Button(picker);
+        Runnable refresh=()->button.setText(times[index].format(DateTimeFormatter.ofPattern("HH:mm")));
+        refresh.run();
+        button.setOnClickListener(v->new android.app.TimePickerDialog(picker,(view,h,m)->{
+            times[index]=java.time.LocalTime.of(h,m);refresh.run();
+        },times[index].getHour(),times[index].getMinute(),true).show());
+        return button;
+    }
     void show(){
         LinearLayout fields=new LinearLayout(picker);
         fields.setOrientation(LinearLayout.VERTICAL);
-        fields.addView(dateButton(0,"Başlangıç"));fields.addView(dateButton(1,"Bitiş"));
+        for(int i=0;i<2;i++){
+            LinearLayout row=new LinearLayout(picker);fields.addView(row);
+            row.addView(dateButton(i,i==0?"Başlangıç":"Bitiş"),new LinearLayout.LayoutParams(0,-2,1));
+            row.addView(timeButton(i));
+        }
         AlertDialog dialog=new AlertDialog.Builder(picker).setTitle("Tüm-Aralık").setView(fields)
             .setPositiveButton("Onayla",null).setNegativeButton("Vazgeç",null).create();
         dialog.setOnShowListener(ignored->dialog.getButton(-1).setOnClickListener(v->{
-            if(dates[1].isBefore(dates[0])){picker.notice("Bitiş tarihi başlangıçtan önce olamaz.");return;}
+            if(dates[1].atTime(times[1]).isBefore(dates[0].atTime(times[0]))){picker.notice("Bitiş başlangıçtan önce olamaz.");return;}
             dialog.dismiss();
             load(null);
         }));
@@ -69,17 +83,16 @@ final class EventRange {
                     });
                     return;
                 }
-                List<CalendarEvent> events=read(app,cal,dates[0],dates[1]);
+                List<CalendarEvent> events=read(app,cal,dates[0].atTime(times[0]),dates[1].atTime(times[1]).plusMinutes(1));
                 picker.runOnUiThread(()->{if(!picker.isDestroyed()&&!picker.isFinishing())picker.importEvents(events);});
             }catch(RuntimeException ex){picker.runOnUiThread(()->{if(!picker.isDestroyed())picker.notice("Takvim okunamadı.");});}
         }).start();
     }
-    static List<CalendarEvent> read(Context c,ActiveCalendar cal,LocalDate first,LocalDate last){
+    static List<CalendarEvent> read(Context c,ActiveCalendar cal,java.time.LocalDateTime first,java.time.LocalDateTime after){
         List<CalendarEvent> result=new ArrayList<>();
         ZoneId local=ZoneId.systemDefault();
-        long begin=Math.min(first.atStartOfDay(local).toInstant().toEpochMilli(),first.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli());
-        LocalDate after=last.plusDays(1);
-        long end=Math.max(after.atStartOfDay(local).toInstant().toEpochMilli(),after.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli());
+        long begin=Math.min(first.atZone(local).toInstant().toEpochMilli(),first.atZone(ZoneOffset.UTC).toInstant().toEpochMilli());
+        long end=Math.max(after.atZone(local).toInstant().toEpochMilli(),after.atZone(ZoneOffset.UTC).toInstant().toEpochMilli());
         Uri.Builder uri=Instances.CONTENT_URI.buildUpon();
         ContentUris.appendId(uri,begin); ContentUris.appendId(uri,end);
         try(Cursor rows=c.getContentResolver().query(uri.build(),new String[]{Instances.EVENT_ID,Instances.TITLE,Instances.BEGIN,Instances.END,Instances.ALL_DAY},
@@ -92,8 +105,8 @@ final class EventRange {
                 if(title!=null&&!title.isEmpty())e.title=title;
                 e.time=rows.getLong(2);e.all=rows.getInt(4)!=0;
                 ZoneId zone=e.all?ZoneOffset.UTC:local;
-                long startBound=first.atStartOfDay(zone).toInstant().toEpochMilli();
-                long endBound=after.atStartOfDay(zone).toInstant().toEpochMilli();
+                long startBound=first.atZone(zone).toInstant().toEpochMilli();
+                long endBound=after.atZone(zone).toInstant().toEpochMilli();
                 if(e.time<endBound && (rows.getLong(3)>startBound||e.time>=startBound))result.add(e);
             }
         }
