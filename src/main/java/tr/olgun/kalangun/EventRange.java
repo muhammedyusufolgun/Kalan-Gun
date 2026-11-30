@@ -57,7 +57,7 @@ final class EventRange {
             row.addView(timeButton(i));
         }
         AlertDialog dialog=new AlertDialog.Builder(picker).setTitle("Tüm-Aralık").setView(fields)
-            .setPositiveButton("Onayla",null).setNegativeButton("Vazgeç",null).create();
+            .setPositiveButton("Takvim seç",null).setNegativeButton("Vazgeç",null).create();
         dialog.setOnShowListener(ignored->dialog.getButton(-1).setOnClickListener(v->{
             if(dates[1].atTime(times[1]).isBefore(dates[0].atTime(times[0]))){picker.notice("Bitiş başlangıçtan önce olamaz.");return;}
             dialog.dismiss();
@@ -71,22 +71,44 @@ final class EventRange {
             try{
                 List<ActiveCalendar> options=ActiveCalendar.available(app);
                 ActiveCalendar cal=chosen==null?ActiveCalendar.selected(app,options):chosen;
-                if(cal==null){
+                if(chosen==null){
                     picker.runOnUiThread(()->{
                         if(picker.isFinishing()||picker.isDestroyed())return;
                         if(options.isEmpty()){picker.notice("Etkin takvim bulunamadı.");return;}
                         String[] labels=new String[options.size()];
                         for(int i=0;i<labels.length;i++)labels[i]=options.get(i).label();
-                        new AlertDialog.Builder(picker).setTitle("Varsayılan takvimi seç").setItems(labels,(dlg,i)->{
+                        new AlertDialog.Builder(picker).setTitle("Takvim seç").setSingleChoiceItems(labels,options.indexOf(cal),(dlg,i)->{
+                            dlg.dismiss();
                             ActiveCalendar a=options.get(i);a.remember(app);load(a);
                         }).show();
                     });
                     return;
                 }
                 List<CalendarEvent> events=read(app,cal,dates[0].atTime(times[0]),dates[1].atTime(times[1]).plusMinutes(1));
-                picker.runOnUiThread(()->{if(!picker.isDestroyed()&&!picker.isFinishing())picker.importEvents(events);});
+                picker.runOnUiThread(()->{if(!picker.isDestroyed()&&!picker.isFinishing())style(events);});
             }catch(RuntimeException ex){picker.runOnUiThread(()->{if(!picker.isDestroyed())picker.notice("Takvim okunamadı.");});}
         }).start();
+    }
+    void style(List<CalendarEvent> events){
+        if(events.isEmpty()){picker.notice("Bu aralıkta etkinlik bulunamadı.");return;}
+        String[] names={"Arkaplan Rengi","Çember Rengi","Sayı Rengi"};
+        int[] colors={picker.idx().getInt("back",Counter.BACK),picker.idx().getInt("ring",Counter.RING),picker.idx().getInt("number",Counter.NUMBER)};
+        LinearLayout panel=new LinearLayout(picker);panel.setOrientation(1);
+        for(int i=0;i<names.length;i++){
+            final int slot=i;
+            Button b=new Button(picker);b.setAllCaps(false);panel.addView(b);
+            Runnable label=()->{
+                String value=String.format("#%06X",colors[slot]&0xffffff);
+                for(int j=0;j<Picker.values.length;j++)if(Picker.values[j]==colors[slot])value=Picker.labels[j];
+                b.setText(names[slot]+" · "+value);
+            };
+            label.run();
+            b.setOnClickListener(v->new AlertDialog.Builder(picker).setTitle(names[slot]).setItems(Picker.labels,(d,n)->{
+                colors[slot]=Picker.values[n];label.run();
+            }).show());
+        }
+        new AlertDialog.Builder(picker).setTitle(events.size()+" sayaç").setView(panel)
+            .setNegativeButton("Vazgeç",null).setPositiveButton("Onayla",(d,w)->picker.importEvents(events,colors[0],colors[1],colors[2])).show();
     }
     static List<CalendarEvent> read(Context c,ActiveCalendar cal,java.time.LocalDateTime first,java.time.LocalDateTime after){
         List<CalendarEvent> result=new ArrayList<>();

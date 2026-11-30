@@ -54,6 +54,8 @@ public class Picker extends Activity {
         for(int id:Counter.widgets(this)) Counter.linked(this,id);
         show();
         if(state!=null) return;
+        String selected=i.getStringExtra("counterKey");
+        if(selected!=null && idx().contains("item_"+selected)){editing=selected;calendar(selected);return;}
         if(Intent.ACTION_SEND.equals(i.getAction())){
             try {
                 CalendarEvent e=CalendarEvent.shared(this,i);
@@ -123,6 +125,8 @@ public class Picker extends Activity {
         Button calendarButton=button("Kalan Gün",()->calendar(editing));
         calendarButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.BLACK));calendarButton.setTextColor(Color.WHITE); calendarButton.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         page.addView(calendarButton);
+        String latest=idx().getString("latestGroup","");
+        if(!latest.isEmpty())page.addView(button("Son toplu sayaçlar",()->startActivity(GroupPage.open(this,latest))));
         if(!pinQueue().isEmpty())page.addView(button("Ana ekrana eklemeye devam et",()->{pinInFlight=false;nextPin();}));
         if(pending!=null){
             TextView title=new TextView(this); title.setText(pending.title);title.setTextSize(17);
@@ -157,7 +161,6 @@ public class Picker extends Activity {
         row.addView(actions,new LinearLayout.LayoutParams(0,-2,1));
         actions.addView(button("Tüm-Aralık",()->range(key)));
         actions.addView(button("Takvim",()->calendar(key)));
-        actions.addView(button("Düzenleme",()->colors(key)));
             actions.addView(button("Sayı Rengi",()->palette(key,"number","Sayı Rengi")));
             actions.addView(button("Arkaplan Rengi",()->palette(key,"back","Arkaplan Rengi")));
             actions.addView(button("Çember Rengi",()->palette(key,"ring","Çember Rengi")));
@@ -195,14 +198,9 @@ public class Picker extends Activity {
             }
         });
     }
-    void colors(String key){
-        String[] names={"Sayı Rengi","Arkaplan Rengi","Çember Rengi"};
-        String[] props={"number","back","ring"};
-        new AlertDialog.Builder(this).setTitle("Düzenleme").setItems(names,(d,n)->palette(key,props[n],names[n])).show();
-    }
+    static final String[] labels={"Beyaz","Siyah","Lacivert","Mavi","Turkuaz","Yeşil","Sarı","Turuncu","Kırmızı","Mor","Gri"};
+    static final int[] values={-1,Color.BLACK,0xff14263d,0xff2474da,0xff38d3ff,0xff229955,0xffffce28,0xffff8728,0xffe22938,0xff8946ce,0xff778492};
     void palette(String key,String prop,String name){
-        String[] labels={"Beyaz","Siyah","Lacivert","Mavi","Turkuaz","Yeşil","Sarı","Turuncu","Kırmızı","Mor","Gri"};
-        int[] values={-1,Color.BLACK,0xff14263d,0xff2474da,0xff38d3ff,0xff229955,0xffffce28,0xffff8728,0xffe22938,0xff8946ce,0xff778492};
         new AlertDialog.Builder(this).setTitle(name).setItems(labels,(d,n)->{
             Counter.setColor(this,key,prop,values[n]);Counter.refresh(this);show();
         }).show();
@@ -230,21 +228,27 @@ public class Picker extends Activity {
         }
         new EventRange(this,Counter.day(Counter.event(this,key))).show();
     }
-    void importEvents(List<CalendarEvent> events){
+    void importEvents(List<CalendarEvent> events,int back,int ring,int number){
         if(events.isEmpty()){notice("Bu aralıkta etkinlik bulunamadı.");return;}
         Map<String,String> known=new HashMap<>();
         for(String key:keys()){
             SharedPreferences e=Counter.event(this,key);
             if(e.getLong("event",-1)>=0)known.put(e.getLong("calendar",-1)+"/"+e.getLong("event",-1)+"/"+e.getLong("begin",0),key);
         }
-        LinkedHashSet<String> queue=new LinkedHashSet<>(pinQueue());
+        LinkedHashSet<String> members=new LinkedHashSet<>();
+        idx().edit().putInt("back",back).putInt("ring",ring).putInt("number",number).apply();
         for(CalendarEvent e:events){
             String occurrence=e.calendarId+"/"+e.eventId+"/"+e.time;
             String key=known.get(occurrence);
             if(key==null){key=Counter.save(this,"",e);known.put(occurrence,key);}
-            queue.add(key);
+            Counter.event(this,key).edit().putInt("back",back).putInt("ring",ring).putInt("number",number).apply();
+            members.add(key);
         }
-        saveQueue(queue);show();nextPin();
+        String group=UUID.randomUUID().toString();
+        idx().edit().putStringSet("group_"+group,members).putString("latestGroup",group).apply();
+        Counter.refresh(this);
+        show();
+        startActivity(GroupPage.open(this,group).putExtra("pin",true));
     }
     List<String> pinQueue(){
         String saved=idx().getString("rangePins","");

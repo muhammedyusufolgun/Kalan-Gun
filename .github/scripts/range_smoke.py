@@ -6,7 +6,7 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-APP = "tr.olgun.kalangun.test"
+APP = "tr.olgun.kalangun"
 TITLE = "KalanGunWidgetTest"
 TODAY = datetime.datetime.now(datetime.timezone.utc).date()
 DAY = TODAY + datetime.timedelta(days=2)
@@ -84,38 +84,33 @@ select_day(DAY)
 tap(find(lambda n:"TakvimKontrol" in n.get("text","")))
 tap(control("Ekle"))
 tap(find(lambda n:n.get("content-desc")=="TakvimKontrol"))
-assert all(n.get("text")!="Seçenekler" for n in tree())
+assert all(n.get("text") not in ("Seçenekler","Düzenleme") for n in tree())
 tap(control("Tüm-Aralık"))
+tap(find(lambda n:n.get("resource-id")=="android:id/button1"))
+tap(control(account))
+for label,color in [("Arkaplan Rengi","Sarı"),("Çember Rengi","Mor"),("Sayı Rengi","Mavi")]:
+    tap(find(lambda n:n.get("text","").startswith(label)))
+    tap(control(color))
 tap(control("Onayla"))
 def pin_button(n):
     label=n.get("text","").lower()
     rid=n.get("resource-id","")
     return n.get("package")!=APP and ("add" in label or "add_button" in rid or rid.endswith("/button1"))
-for i in range(2):
-    for attempt in range(10):
-        nodes=tree()
-        prompts=[n for n in nodes if pin_button(n)]
-        if prompts:
-            tap(prompts[0])
-            break
-        resume=[n for n in nodes if n.get("text")=="Ana ekrana eklemeye devam et"]
-        if resume: tap(resume[0])
-        elif not any(n.get("package")==APP for n in nodes):
-            shell("am","start","-W","-n",component)
-        time.sleep(.5)
-    else: raise AssertionError("Missing widget confirmation "+str(i))
+tap(find(pin_button))
 for attempt in range(8):
-    raw=shell("run-as",APP,"cat","shared_prefs/page.xml")
+    raw=shell("cat","/data/data/"+APP+"/shared_prefs/page.xml")
     entries=ET.fromstring(raw)
-    if sum(n.get("name","").startswith("widget_") for n in entries)==2: break
+    if sum(n.get("name","").startswith("boardWidget_") for n in entries)==1: break
     time.sleep(.5)
 else: raise AssertionError(raw)
 keys=[n.get("name")[5:] for n in entries if n.get("name","").startswith("item_")]
 assert len(keys)==2,raw
 titles=set()
 for key in keys:
-    pref=ET.fromstring(shell("run-as",APP,"cat","shared_prefs/item_"+key+".xml"))
+    pref=ET.fromstring(shell("cat","/data/data/"+APP+"/shared_prefs/item_"+key+".xml"))
+    for prop,value in [("back",0xffffce28),("ring",0xff8946ce),("number",0xff2474da)]:
+        assert int(pref.find("int[@name='"+prop+"']").get("value")) & 0xffffffff == value
     titles.add(pref.find("string[@name='title']").text)
     assert pref.find("long[@name='calendar']").get("value")==cal
 assert titles=={TITLE,"TakvimKontrol"},titles
-print("Verified two counters from the default account and two bound home-screen widgets.")
+print("Verified two counters from the default account and one bound group widget.")

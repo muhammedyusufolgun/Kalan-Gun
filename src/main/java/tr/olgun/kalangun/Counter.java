@@ -66,12 +66,16 @@ public class Counter extends AppWidgetProvider {
         return Instant.ofEpochMilli(e.getLong("begin",0)).atZone(e.getBoolean("all",false)?ZoneOffset.UTC:ZoneId.systemDefault()).toLocalDate();
     }
     static Bitmap image(SharedPreferences e) {
+        Bitmap b=Bitmap.createBitmap(360,360,Bitmap.Config.ARGB_8888);
+        paintFace(new Canvas(b),e);
+        return b;
+    }
+    static void paintFace(Canvas canvas,SharedPreferences e){
         boolean ready=e.contains("begin");
         long today=LocalDate.now().toEpochDay(), end=day(e).toEpochDay(), left=Math.max(0,end-today);
         boolean done=ready && (e.getBoolean("all",false)?today>=end:System.currentTimeMillis()>=e.getLong("begin",0));
         int ring=e.getInt("ring",done?0xffff3030:RING);
-        Bitmap b=Bitmap.createBitmap(360,360,Bitmap.Config.ARGB_8888);
-        Canvas canvas=new Canvas(b); Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(e.getInt("back",done?0xffbc141e:BACK)); canvas.drawCircle(180,180,177,p);
         RectF bounds=new RectF(12,12,348,348);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(15); p.setColor(ring); p.setAlpha(55); canvas.drawOval(bounds,p);
@@ -84,7 +88,6 @@ public class Counter extends AppWidgetProvider {
         p.setTextAlign(Paint.Align.CENTER); p.setTypeface(Typeface.DEFAULT_BOLD); p.setTextSize(142);
         if(p.measureText(value)>255) p.setTextSize(142*255/p.measureText(value));
         canvas.drawText(value,180,180-(p.ascent()+p.descent())/2,p);
-        return b;
     }
     static void draw(Context c,int id) {
         String key=linked(c,id);
@@ -98,7 +101,7 @@ public class Counter extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.panel,PendingIntent.getActivity(c,id,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE));
         AppWidgetManager.getInstance(c).updateAppWidget(id,v);
     }
-    static void refresh(Context c) { for(int id:widgets(c)) draw(c,id); }
+    static void refresh(Context c) { for(int id:widgets(c)) draw(c,id);GroupWidget.refresh(c); }
     @Override public void onUpdate(Context c,AppWidgetManager m,int[] ids){ for(int id:ids) draw(c,id); }
     @Override public void onAppWidgetOptionsChanged(Context c,AppWidgetManager m,int id,Bundle options){ draw(c,id); }
     @Override public void onDeleted(Context c,int[] ids){ for(int id:ids){index(c).edit().remove("widget_"+id).apply(); c.deleteSharedPreferences("countdown_"+id);} }
