@@ -14,7 +14,11 @@ public class Counter extends AppWidgetProvider {
     static final int NUMBER = Color.BLACK, BACK = Color.WHITE, RING = 0xffe22938;
     static SharedPreferences index(Context c) { return c.getSharedPreferences("page", 0); }
     static SharedPreferences event(Context c,String key) { return c.getSharedPreferences("item_"+key,0); }
-    static int[] widgets(Context c) { return AppWidgetManager.getInstance(c).getAppWidgetIds(new ComponentName(c,Counter.class)); }
+    static int[] widgets(Context c) { AppWidgetManager m=AppWidgetManager.getInstance(c);
+        int[] normal=m.getAppWidgetIds(new ComponentName(c,Counter.class));
+        int[] small=m.getAppWidgetIds(new ComponentName(c,CompactCounter.class));
+        int[] all=Arrays.copyOf(normal,normal.length+small.length);
+        System.arraycopy(small,0,all,normal.length,small.length);return all; }
     static boolean owns(Context c,int id) {
         for(int i : widgets(c)) if(i==id) return true;
         return false;
@@ -101,7 +105,7 @@ public class Counter extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.panel,PendingIntent.getActivity(c,id,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE));
         AppWidgetManager.getInstance(c).updateAppWidget(id,v);
     }
-    static void refresh(Context c) { for(int id:widgets(c)) draw(c,id);GroupWidget.refresh(c); }
+    static void refresh(Context c) { for(int id:widgets(c)) draw(c,id); }
     @Override public void onUpdate(Context c,AppWidgetManager m,int[] ids){ for(int id:ids) draw(c,id); }
     @Override public void onAppWidgetOptionsChanged(Context c,AppWidgetManager m,int id,Bundle options){ draw(c,id); }
     @Override public void onDeleted(Context c,int[] ids){ for(int id:ids){index(c).edit().remove("widget_"+id).apply(); c.deleteSharedPreferences("countdown_"+id);} }

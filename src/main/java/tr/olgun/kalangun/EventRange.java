@@ -107,8 +107,10 @@ final class EventRange {
                 colors[slot]=Picker.values[n];label.run();
             }).show());
         }
+        android.widget.CheckBox compact=new android.widget.CheckBox(picker);
+        compact.setText("Küçük boyut (1 × 1)");compact.setChecked(true);panel.addView(compact);
         new AlertDialog.Builder(picker).setTitle(events.size()+" sayaç").setView(panel)
-            .setNegativeButton("Vazgeç",null).setPositiveButton("Onayla",(d,w)->picker.importEvents(events,colors[0],colors[1],colors[2])).show();
+            .setNegativeButton("Vazgeç",null).setPositiveButton("Onayla",(d,w)->picker.importEvents(events,colors[0],colors[1],colors[2],compact.isChecked())).show();
     }
     static List<CalendarEvent> read(Context c,ActiveCalendar cal,java.time.LocalDateTime first,java.time.LocalDateTime after){
         List<CalendarEvent> result=new ArrayList<>();

@@ -21,7 +21,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify Kalan-Gun.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Kalan-Gun-1.12
+          name: Kalan-Gun-1.13
           path: Kalan-Gun.apk
       - name: Yerel yayın imzası için SDK aracını hazırla
         if: startsWith(github.ref, 'refs/heads/release/')
@@ -63,7 +63,7 @@ jobs:
           path: download/Kalan-Gun.apk
       - uses: actions/checkout@v4
         with:
-          ref: 911e807a34851698aed8fbb5e27d4b67b9a305b2
+          ref: 9a6d39954453d18209f6ff073e3e50ea63fec96a
           path: prior-version
       - name: Enable emulator acceleration
         run: sudo chmod 666 /dev/kvm

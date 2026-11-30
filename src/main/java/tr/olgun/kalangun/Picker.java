@@ -36,6 +36,11 @@ public class Picker extends Activity {
                 pending.eventId=state.getLong("draftEvent",-1);pending.calendarId=state.getLong("draftCalendar",-1);pending.all=state.getBoolean("draftAll");
             }
         }
+        if(idx().contains("latestGroup")){
+            SharedPreferences.Editor migration=idx().edit().remove("latestGroup");
+            for(String name:idx().getAll().keySet())if(name.startsWith("group_")||name.startsWith("boardWidget_"))migration.remove(name);
+            migration.apply();
+        }
         setResult(RESULT_CANCELED);
         ScrollView scroll=new ScrollView(this); page=new LinearLayout(this); page.setOrientation(1);
         page.setGravity(Gravity.START); scroll.addView(page); scroll.setBackgroundColor(0xfff3f6fa);
@@ -129,9 +134,6 @@ public class Picker extends Activity {
         Button calendarButton=button("Kalan Gün",()->HeaderMenu.show(this,()->range(editing),()->calendar(editing)));
         calendarButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.BLACK));calendarButton.setTextColor(Color.WHITE); calendarButton.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         page.addView(calendarButton);
-        String latest=idx().getString("latestGroup","");
-        if(!latest.isEmpty())page.addView(button("Son toplu sayaçlar",()->startActivity(GroupPage.open(this,latest))));
-        if(!pinQueue().isEmpty())page.addView(button("Ana ekrana eklemeye devam et",()->{pinInFlight=false;nextPin();}));
         if(pending!=null){
             TextView title=new TextView(this); title.setText(pending.title);title.setTextSize(17);
             title.setTextColor(Color.BLACK);page.addView(title);
@@ -230,9 +232,16 @@ public class Picker extends Activity {
         if(checkSelfPermission(Manifest.permission.READ_CALENDAR)!=PackageManager.PERMISSION_GRANTED){
             requestPermissions(new String[]{Manifest.permission.READ_CALENDAR},RANGE_PERMISSION);return;
         }
+        if(!pinQueue().isEmpty()){
+            new AlertDialog.Builder(this).setTitle("Tüm-Aralık")
+                .setPositiveButton("Eklemeye devam et",(d,w)->{pinInFlight=false;nextPin();})
+                .setNegativeButton("Yeni aralık seç",(d,w)->{saveQueue(Collections.emptyList());selectRange(key);}).show();
+        }else selectRange(key);
+    }
+    void selectRange(String key){
         new EventRange(this,key.isEmpty()?java.time.LocalDate.now():Counter.day(Counter.event(this,key))).show();
     }
-    void importEvents(List<CalendarEvent> events,int back,int ring,int number){
+    void importEvents(List<CalendarEvent> events,int back,int ring,int number,boolean compact){
         if(events.isEmpty()){notice("Bu aralıkta etkinlik bulunamadı.");return;}
         Map<String,String> known=new HashMap<>();
         for(String key:keys()){
@@ -248,11 +257,15 @@ public class Picker extends Activity {
             Counter.event(this,key).edit().putInt("back",back).putInt("ring",ring).putInt("number",number).apply();
             members.add(key);
         }
-        String group=UUID.randomUUID().toString();
-        idx().edit().putStringSet("group_"+group,members).putString("latestGroup",group).apply();
+        List<String> sorted=new ArrayList<>(members);
+        sorted.sort(Comparator.comparingLong((String k)->Counter.day(Counter.event(this,k)).toEpochDay())
+            .thenComparingLong(k->Counter.event(this,k).getLong("begin",0)));
+        saveQueue(sorted);
+        idx().edit().putBoolean("compactPins",compact).apply();
+        pinInFlight=false;
         Counter.refresh(this);
         show();
-        startActivity(GroupPage.open(this,group).putExtra("pin",true));
+        nextPin();
     }
     List<String> pinQueue(){
         String saved=idx().getString("rangePins","");
@@ -268,19 +281,20 @@ public class Picker extends Activity {
         saveQueue(queue);show();
         if(queue.isEmpty()||pinInFlight)return;
         pinInFlight=true;
-        pin(queue.get(0));
+        pin(queue.get(0),idx().getBoolean("compactPins",true));
     }
     @Override public void onWindowFocusChanged(boolean focus){
         super.onWindowFocusChanged(focus);
         if(focus && page!=null){
             List<String> queue=pinQueue();
-            if(!queue.isEmpty()){
+            if(!queue.isEmpty() && idx().contains("compactPins")){
                 String first=queue.get(0);
                 for(int id:Counter.widgets(this))if(first.equals(Counter.linked(this,id))){pinInFlight=false;nextPin();break;}
             }
         }
     }
-    void pin(String key){
+    void pin(String key){pin(key,false);}
+    void pin(String key,boolean compact){
         if(!AppWidgetManager.getInstance(this).isRequestPinAppWidgetSupported()){
             notice("Ana ekrana basılı tutup Widget’lar → Kalan Gün seçin ve etkinliğe dokunun.");return;
         }
@@ -288,7 +302,7 @@ public class Picker extends Activity {
         int flags=PendingIntent.FLAG_ONE_SHOT;
         if(Build.VERSION.SDK_INT>=31)flags|=PendingIntent.FLAG_MUTABLE;
         PendingIntent callback=PendingIntent.getBroadcast(this,0,i,flags);
-        if(!AppWidgetManager.getInstance(this).requestPinAppWidget(new ComponentName(this,Counter.class),null,callback)){
+        if(!AppWidgetManager.getInstance(this).requestPinAppWidget(new ComponentName(this,compact?CompactCounter.class:Counter.class),null,callback)){
             callback.cancel();notice("Ana ekranın Widget’lar menüsünden ekleyin.");
         }
     }

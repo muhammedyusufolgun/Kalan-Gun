@@ -107,10 +107,20 @@ def pin_button(n):
     rid=n.get("resource-id","")
     return n.get("package")!=APP and ("add" in label or "add_button" in rid or rid.endswith("/button1"))
 tap(find(pin_button))
+time.sleep(1)
+for attempt in range(8):
+    nodes=tree()
+    prompt=next((n for n in nodes if pin_button(n)),None)
+    if prompt is not None:
+        tap(prompt)
+        break
+    shell("am","start","-W","--activity-reorder-to-front","-n",component)
+    time.sleep(.7)
+else: raise AssertionError("Second independent widget confirmation missing")
 for attempt in range(8):
     raw=shell("cat","/data/data/"+APP+"/shared_prefs/page.xml")
     entries=ET.fromstring(raw)
-    if sum(n.get("name","").startswith("boardWidget_") for n in entries)==1: break
+    if sum(n.get("name","").startswith("widget_") for n in entries)==2: break
     time.sleep(.5)
 else: raise AssertionError(raw)
 keys=[n.get("name")[5:] for n in entries if n.get("name","").startswith("item_")]
@@ -123,4 +133,7 @@ for key in keys:
     titles.add(pref.find("string[@name='title']").text)
     assert pref.find("long[@name='calendar']").get("value")==cal
 assert titles=={TITLE,"TakvimKontrol"},titles
-print("Verified two counters from the default account and one bound group widget.")
+print("Verified two counters from the default account and two independent widgets.")
+
+assert "latestGroup" not in raw and "boardWidget_" not in raw
+assert "CompactCounter" in shell("dumpsys","appwidget")
