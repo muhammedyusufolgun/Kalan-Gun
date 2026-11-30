@@ -21,10 +21,13 @@ public class GroupPage extends Activity {
         root.setOnApplyWindowInsetsListener((v,in)->{v.setPadding(in.getSystemWindowInsetLeft(),in.getSystemWindowInsetTop(),in.getSystemWindowInsetRight(),in.getSystemWindowInsetBottom());return in;});
         TextView title=new TextView(this);title.setText("Kalan Gün");title.setGravity(Gravity.CENTER);
         title.setTextSize(20);title.setBackgroundColor(0xff000000);title.setTextColor(-1);root.addView(title);
+        title.setOnClickListener(v->HeaderMenu.show(this,()->openPicker(HeaderMenu.RANGE),()->openPicker(HeaderMenu.CALENDAR)));
+        title.setFocusable(true);
         board=new Board();root.addView(board,new LinearLayout.LayoutParams(-1,0,1));
-        Button pin=new Button(this);pin.setText("Ana ekrana ekle");pin.setAllCaps(false);
+        Button pin=new Button(this);pin.setText("Ana Ekrana Ekle");pin.setTextColor(0xff000000);pin.setBackgroundTintList(android.content.res.ColorStateList.valueOf(HeaderMenu.BLUE));pin.setAllCaps(false);
         pin.setOnClickListener(v->GroupWidget.pin(this,group));root.addView(pin);setContentView(root);
     }
+    private void openPicker(String action){startActivity(new Intent(this,Picker.class).setAction(action));}
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);
         if(focus&&pinWhenFocused){pinWhenFocused=false;GroupWidget.pin(this,group);}
     }

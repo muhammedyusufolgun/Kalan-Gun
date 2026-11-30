@@ -78,6 +78,16 @@ component=APP+"/tr.olgun.kalangun.Picker"
 shell("am","start","-W","-a","android.intent.action.MAIN","-n",component)
 def control(label):
     return find(lambda n:n.get("text","").casefold()==label.casefold())
+shell("input","keyevent","KEYCODE_BACK")
+def header():
+    tap(control("Kalan Gün"))
+    assert sorted(n.get("text") for n in tree() if n.get("class")=="android.widget.Button")==["Takvim","Tüm-Aralık"]
+header()
+tap(control("Tüm-Aralık"))
+find(lambda n:n.get("text")=="Tüm-Aralık")
+shell("input","keyevent","KEYCODE_BACK")
+header()
+tap(control("Takvim"))
 tap(control("Varsayılan takvimi seç"))
 tap(control(account))
 select_day(DAY)

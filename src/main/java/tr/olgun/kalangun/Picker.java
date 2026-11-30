@@ -54,6 +54,8 @@ public class Picker extends Activity {
         for(int id:Counter.widgets(this)) Counter.linked(this,id);
         show();
         if(state!=null) return;
+        if(HeaderMenu.RANGE.equals(i.getAction())){range("");return;}
+        if(HeaderMenu.CALENDAR.equals(i.getAction())){calendar("");return;}
         String selected=i.getStringExtra("counterKey");
         if(selected!=null && idx().contains("item_"+selected)){editing=selected;calendar(selected);return;}
         if(Intent.ACTION_SEND.equals(i.getAction())){
@@ -114,6 +116,8 @@ public class Picker extends Activity {
     }
     Button button(String s,Runnable action){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(Color.BLACK);
         int tint="Takvim".equals(s)?0xffadede6:"Sil".equals(s)?0xffffb9b9:0xffffefb1;
+        if("Tüm-Aralık".equals(s))tint=HeaderMenu.GREEN;
+        if("Ana Ekrana Ekle".equals(s))tint=HeaderMenu.BLUE;
         b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(tint));b.setOnClickListener(v->action.run());return b;}
     List<String> keys(){
         ArrayList<String> list=new ArrayList<>();
@@ -122,7 +126,7 @@ public class Picker extends Activity {
     }
     void show(){
         page.removeAllViews();
-        Button calendarButton=button("Kalan Gün",()->calendar(editing));
+        Button calendarButton=button("Kalan Gün",()->HeaderMenu.show(this,()->range(editing),()->calendar(editing)));
         calendarButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.BLACK));calendarButton.setTextColor(Color.WHITE); calendarButton.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         page.addView(calendarButton);
         String latest=idx().getString("latestGroup","");
@@ -226,7 +230,7 @@ public class Picker extends Activity {
         if(checkSelfPermission(Manifest.permission.READ_CALENDAR)!=PackageManager.PERMISSION_GRANTED){
             requestPermissions(new String[]{Manifest.permission.READ_CALENDAR},RANGE_PERMISSION);return;
         }
-        new EventRange(this,Counter.day(Counter.event(this,key))).show();
+        new EventRange(this,key.isEmpty()?java.time.LocalDate.now():Counter.day(Counter.event(this,key))).show();
     }
     void importEvents(List<CalendarEvent> events,int back,int ring,int number){
         if(events.isEmpty()){notice("Bu aralıkta etkinlik bulunamadı.");return;}
