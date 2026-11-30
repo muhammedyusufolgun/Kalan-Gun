@@ -69,6 +69,9 @@ public class Counter extends AppWidgetProvider {
     static LocalDate day(SharedPreferences e) {
         return Instant.ofEpochMilli(e.getLong("begin",0)).atZone(e.getBoolean("all",false)?ZoneOffset.UTC:ZoneId.systemDefault()).toLocalDate();
     }
+    static long remainingDays(LocalDate target,LocalDate today) {
+        return target.toEpochDay()-today.toEpochDay();
+    }
     static Bitmap image(SharedPreferences e) {
         Bitmap b=Bitmap.createBitmap(360,360,Bitmap.Config.ARGB_8888);
         paintFace(new Canvas(b),e);
@@ -76,7 +79,8 @@ public class Counter extends AppWidgetProvider {
     }
     static void paintFace(Canvas canvas,SharedPreferences e){
         boolean ready=e.contains("begin");
-        long today=LocalDate.now().toEpochDay(), end=day(e).toEpochDay(), left=Math.max(0,end-today);
+        LocalDate current=LocalDate.now(), target=day(e);
+        long today=current.toEpochDay(), end=target.toEpochDay(), left=remainingDays(target,current);
         boolean done=ready && (e.getBoolean("all",false)?today>=end:System.currentTimeMillis()>=e.getLong("begin",0));
         int ring=e.getInt("ring",done?0xffff3030:RING);
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -100,7 +104,7 @@ public class Counter extends AppWidgetProvider {
         v.setImageViewBitmap(R.id.ring,image(e));
         String title=e.getString("title","Etkinlik seç");
         v.setTextViewText(R.id.caption,title);
-        v.setContentDescription(R.id.ring,title+(e.contains("begin")?", "+Math.max(0,day(e).toEpochDay()-LocalDate.now().toEpochDay())+" gün":""));
+        v.setContentDescription(R.id.ring,title+(e.contains("begin")?", "+remainingDays(day(e),LocalDate.now())+" gün":""));
         Intent open=new Intent(c,Picker.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id);
         v.setOnClickPendingIntent(R.id.panel,PendingIntent.getActivity(c,id,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE));
         AppWidgetManager.getInstance(c).updateAppWidget(id,v);

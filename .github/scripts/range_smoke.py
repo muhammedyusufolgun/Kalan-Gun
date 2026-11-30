@@ -6,7 +6,7 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-APP = "tr.olgun.kalangun.test"
+APP = "tr.olgun.kalangun"
 TITLE = "KalanGunWidgetTest"
 TODAY = datetime.datetime.now(datetime.timezone.utc).date()
 DAY = TODAY + datetime.timedelta(days=2)

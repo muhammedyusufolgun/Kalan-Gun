@@ -17,11 +17,11 @@ jobs:
       - run: gradle clean testReleaseUnitTest assembleRelease assembleDebug
       - name: Kurulabilir APK'yı doğrula
         run: |
-          cp build/outputs/apk/debug/*.apk Kalan-Gun.apk
+          cp download/Kalan-Gun.apk Kalan-Gun.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify Kalan-Gun.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Kalan-Gun-1.17-test
+          name: Kalan-Gun-1.18
           path: Kalan-Gun.apk
       - name: Yerel yayın imzası için SDK aracını hazırla
         if: startsWith(github.ref, 'refs/heads/release/')
@@ -73,5 +73,6 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
+            adb install prior-version/download/Kalan-Gun.apk
             adb install -r Kalan-Gun.apk
             python3 .github/scripts/range_smoke.py
