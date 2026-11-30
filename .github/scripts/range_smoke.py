@@ -6,7 +6,7 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-APP = "tr.olgun.kalangun"
+APP = "tr.olgun.kalangun.test"
 TITLE = "KalanGunWidgetTest"
 TODAY = datetime.datetime.now(datetime.timezone.utc).date()
 DAY = TODAY + datetime.timedelta(days=2)
@@ -101,7 +101,7 @@ tap(control(account))
 for label,color in [("Arkaplan Rengi","Sarı"),("Çember Rengi","Mor"),("Sayı Rengi","Mavi")]:
     tap(find(lambda n:n.get("text","").startswith(label)))
     tap(control(color))
-tap(control("Onayla"))
+tap(control("Ana sayfaya ekle"))
 def pin_button(n):
     label=n.get("text","").lower()
     rid=n.get("resource-id","")

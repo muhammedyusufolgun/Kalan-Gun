@@ -51,6 +51,9 @@ final class EventRange {
     void show(){
         LinearLayout fields=new LinearLayout(picker);
         fields.setOrientation(LinearLayout.VERTICAL);
+        android.widget.TextView hint=new android.widget.TextView(picker);
+        hint.setText("Toplu widget oluşturmadan önce ana ekranın sonuna yeni bir sayfa açınız.");
+        int pad=picker.dp(12);hint.setPadding(pad,pad,pad,pad);fields.addView(hint);
         for(int i=0;i<2;i++){
             LinearLayout row=new LinearLayout(picker);fields.addView(row);
             row.addView(dateButton(i,i==0?"Başlangıç":"Bitiş"),new LinearLayout.LayoutParams(0,-2,1));
@@ -110,7 +113,7 @@ final class EventRange {
         android.widget.CheckBox compact=new android.widget.CheckBox(picker);
         compact.setText("Küçük boyut (1 × 1)");compact.setChecked(true);panel.addView(compact);
         new AlertDialog.Builder(picker).setTitle(events.size()+" sayaç").setView(panel)
-            .setNegativeButton("Vazgeç",null).setPositiveButton("Onayla",(d,w)->picker.importEvents(events,colors[0],colors[1],colors[2],compact.isChecked())).show();
+            .setNegativeButton("Vazgeç",null).setPositiveButton("Ana sayfaya ekle",(d,w)->picker.importEvents(events,colors[0],colors[1],colors[2],compact.isChecked())).show();
     }
     static List<CalendarEvent> read(Context c,ActiveCalendar cal,java.time.LocalDateTime first,java.time.LocalDateTime after){
         List<CalendarEvent> result=new ArrayList<>();

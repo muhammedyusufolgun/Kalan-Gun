@@ -16,8 +16,8 @@ final class HeaderMenu {
         LinearLayout options=new LinearLayout(activity);
         options.setOrientation(LinearLayout.VERTICAL);
         AlertDialog dialog=new AlertDialog.Builder(activity).setView(options).create();
-        add(options,dialog,"Tüm-Aralık",GREEN,range);
         add(options,dialog,"Takvim",0xffadede6,calendar);
+        add(options,dialog,"Tüm-Aralık",GREEN,range);
         dialog.show();
     }
 
