@@ -81,13 +81,13 @@ def control(label):
 shell("input","keyevent","KEYCODE_BACK")
 def header():
     tap(control("Kalan Gün"))
-    assert sorted(n.get("text") for n in tree() if n.get("class")=="android.widget.Button")==["Takvim","Tüm-Aralık"]
+    assert [n.get("text") for n in tree() if n.get("class")=="android.widget.Button"]==["Yeni Sayacı Takvimden Seç","Tüm-Aralık"]
 header()
 tap(control("Tüm-Aralık"))
 find(lambda n:n.get("text")=="Tüm-Aralık")
 shell("input","keyevent","KEYCODE_BACK")
 header()
-tap(control("Takvim"))
+tap(control("Yeni Sayacı Takvimden Seç"))
 tap(control("Varsayılan takvimi seç"))
 tap(control(account))
 select_day(DAY)
@@ -97,32 +97,15 @@ tap(find(lambda n:n.get("content-desc")=="TakvimKontrol"))
 assert all(n.get("text") not in ("Seçenekler","Düzenleme") for n in tree())
 tap(control("Tüm-Aralık"))
 tap(find(lambda n:n.get("resource-id")=="android:id/button1"))
-tap(control(account))
 for label,color in [("Arkaplan Rengi","Sarı"),("Çember Rengi","Mor"),("Sayı Rengi","Mavi")]:
     tap(find(lambda n:n.get("text","").startswith(label)))
     tap(control(color))
-tap(control("Ana sayfaya ekle"))
-def pin_button(n):
-    label=n.get("text","").lower()
-    rid=n.get("resource-id","")
-    return n.get("package")!=APP and ("add" in label or "add_button" in rid or rid.endswith("/button1"))
-tap(find(pin_button))
-time.sleep(1)
-for attempt in range(8):
-    nodes=tree()
-    prompt=next((n for n in nodes if pin_button(n)),None)
-    if prompt is not None:
-        tap(prompt)
-        break
-    shell("am","start","-W","--activity-reorder-to-front","-n",component)
-    time.sleep(.7)
-else: raise AssertionError("Second independent widget confirmation missing")
-for attempt in range(8):
-    raw=shell("cat","/data/data/"+APP+"/shared_prefs/page.xml")
-    entries=ET.fromstring(raw)
-    if sum(n.get("name","").startswith("widget_") for n in entries)==2: break
-    time.sleep(.5)
-else: raise AssertionError(raw)
+for _ in range(2):
+    tap(control("Ekle"))
+tap(find(lambda n:n.get("resource-id")=="android:id/button2"))
+raw=shell("cat","/data/data/"+APP+"/shared_prefs/page.xml")
+entries=ET.fromstring(raw)
+assert not any(n.get("name","").startswith("widget_") for n in entries)
 keys=[n.get("name")[5:] for n in entries if n.get("name","").startswith("item_")]
 assert len(keys)==2,raw
 titles=set()
@@ -133,7 +116,14 @@ for key in keys:
     titles.add(pref.find("string[@name='title']").text)
     assert pref.find("long[@name='calendar']").get("value")==cal
 assert titles=={TITLE,"TakvimKontrol"},titles
-print("Verified two counters from the default account and two independent widgets.")
-
-assert "latestGroup" not in raw and "boardWidget_" not in raw
-assert "CompactCounter" in shell("dumpsys","appwidget")
+print("Verified per-event in-app additions with default calendar and no launcher pins")
+tap(find(lambda n:n.get("content-desc")==TITLE))
+tap(control("Ana Ekrana Ekle"))
+tap(find(lambda n:n.get("package")!=APP and "add" in n.get("text","").lower()))
+shell("am","start","-W","-n",component)
+if not any(n.get("text")=="Sil" for n in tree()): tap(find(lambda n:n.get("content-desc")==TITLE))
+tap(control("Sil"))
+tap(find(lambda n:n.get("resource-id")=="android:id/button1"))
+tap(find(lambda n:n.get("resource-id")=="android:id/button1"))
+raw=shell("cat","/data/data/"+APP+"/shared_prefs/page.xml")
+assert "removed_" in raw and "widget_" not in raw,raw

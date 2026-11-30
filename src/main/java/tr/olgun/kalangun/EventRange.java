@@ -51,42 +51,30 @@ final class EventRange {
     void show(){
         LinearLayout fields=new LinearLayout(picker);
         fields.setOrientation(LinearLayout.VERTICAL);
-        android.widget.TextView hint=new android.widget.TextView(picker);
-        hint.setText("Toplu widget oluşturmadan önce ana ekranın sonuna yeni bir sayfa açınız.");
-        int pad=picker.dp(12);hint.setPadding(pad,pad,pad,pad);fields.addView(hint);
         for(int i=0;i<2;i++){
             LinearLayout row=new LinearLayout(picker);fields.addView(row);
             row.addView(dateButton(i,i==0?"Başlangıç":"Bitiş"),new LinearLayout.LayoutParams(0,-2,1));
             row.addView(timeButton(i));
         }
         AlertDialog dialog=new AlertDialog.Builder(picker).setTitle("Tüm-Aralık").setView(fields)
-            .setPositiveButton("Takvim seç",null).setNegativeButton("Vazgeç",null).create();
+            .setPositiveButton("Devam",null).setNegativeButton("Vazgeç",null).create();
         dialog.setOnShowListener(ignored->dialog.getButton(-1).setOnClickListener(v->{
             if(dates[1].atTime(times[1]).isBefore(dates[0].atTime(times[0]))){picker.notice("Bitiş başlangıçtan önce olamaz.");return;}
             dialog.dismiss();
-            load(null);
+            load();
         }));
         dialog.show();
     }
-    void load(ActiveCalendar chosen){
+    void load(){
         Context app=picker.getApplicationContext();
         new Thread(()->{
             try{
                 List<ActiveCalendar> options=ActiveCalendar.available(app);
-                ActiveCalendar cal=chosen==null?ActiveCalendar.selected(app,options):chosen;
-                if(chosen==null){
-                    picker.runOnUiThread(()->{
-                        if(picker.isFinishing()||picker.isDestroyed())return;
-                        if(options.isEmpty()){picker.notice("Etkin takvim bulunamadı.");return;}
-                        String[] labels=new String[options.size()];
-                        for(int i=0;i<labels.length;i++)labels[i]=options.get(i).label();
-                        new AlertDialog.Builder(picker).setTitle("Takvim seç").setSingleChoiceItems(labels,options.indexOf(cal),(dlg,i)->{
-                            dlg.dismiss();
-                            ActiveCalendar a=options.get(i);a.remember(app);load(a);
-                        }).show();
-                    });
-                    return;
+                if(options.isEmpty()){
+                    picker.runOnUiThread(()->picker.notice("Etkin takvim bulunamadı."));return;
                 }
+                ActiveCalendar cal=ActiveCalendar.selected(app,options);
+                if(cal==null){cal=options.get(0);cal.remember(app);}
                 List<CalendarEvent> events=read(app,cal,dates[0].atTime(times[0]),dates[1].atTime(times[1]).plusMinutes(1));
                 picker.runOnUiThread(()->{if(!picker.isDestroyed()&&!picker.isFinishing())style(events);});
             }catch(RuntimeException ex){picker.runOnUiThread(()->{if(!picker.isDestroyed())picker.notice("Takvim okunamadı.");});}
@@ -110,10 +98,22 @@ final class EventRange {
                 colors[slot]=Picker.values[n];label.run();
             }).show());
         }
-        android.widget.CheckBox compact=new android.widget.CheckBox(picker);
-        compact.setText("Küçük boyut (1 × 1)");compact.setChecked(true);panel.addView(compact);
-        new AlertDialog.Builder(picker).setTitle(events.size()+" sayaç").setView(panel)
-            .setNegativeButton("Vazgeç",null).setPositiveButton("Ana sayfaya ekle",(d,w)->picker.importEvents(events,colors[0],colors[1],colors[2],compact.isChecked())).show();
+        for(CalendarEvent event:events){
+            LinearLayout row=new LinearLayout(picker);row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            android.widget.TextView title=new android.widget.TextView(picker);
+            ZoneId zone=event.all?ZoneOffset.UTC:ZoneId.systemDefault();
+            DateTimeFormatter label=DateTimeFormatter.ofPattern(event.all?"dd.MM.yyyy":"dd.MM.yyyy HH:mm");
+            title.setText(event.title+"\n"+label.format(Instant.ofEpochMilli(event.time).atZone(zone)));
+            row.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+            Button add=new Button(picker);add.setAllCaps(false);add.setText("Ekle");
+            add.setOnClickListener(v->{
+                picker.addRangeEvent(event,colors[0],colors[1],colors[2]);
+                add.setEnabled(false);add.setText("Eklendi");
+            });
+            row.addView(add);panel.addView(row);
+        }
+        android.widget.ScrollView scroll=new android.widget.ScrollView(picker);scroll.addView(panel);
+        new AlertDialog.Builder(picker).setTitle("Tüm-Aralık").setView(scroll).setNegativeButton("Kapat",null).show();
     }
     static List<CalendarEvent> read(Context c,ActiveCalendar cal,java.time.LocalDateTime first,java.time.LocalDateTime after){
         List<CalendarEvent> result=new ArrayList<>();

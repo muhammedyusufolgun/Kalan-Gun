@@ -59,10 +59,10 @@ public class Counter extends AppWidgetProvider {
     }
     static void bind(Context c,int id,String key) {
         if(!owns(c,id) || !event(c,key).contains("begin")) return;
-        index(c).edit().putString("widget_"+id,key).apply(); draw(c,id);
+        index(c).edit().putString("widget_"+id,key).remove("removed_"+id).apply(); draw(c,id);
     }
     static void remove(Context c,String key) {
-        for(int id:widgets(c)) if(linked(c,id).equals(key)) index(c).edit().remove("widget_"+id).apply();
+        for(int id:widgets(c)) if(linked(c,id).equals(key)) index(c).edit().remove("widget_"+id).putBoolean("removed_"+id,true).apply();
         c.deleteSharedPreferences("item_"+key);
         index(c).edit().remove("item_"+key).apply(); refresh(c);
     }
@@ -99,6 +99,11 @@ public class Counter extends AppWidgetProvider {
     }
     static void draw(Context c,int id) {
         String key=linked(c,id);
+        if(index(c).getBoolean("removed_"+id,false)){
+            RemoteViews cleared=new RemoteViews(c.getPackageName(),R.layout.removed_widget);
+            AppWidgetManager.getInstance(c).updateAppWidget(id,cleared);
+            return;
+        }
         SharedPreferences e=event(c,key);
         RemoteViews v=new RemoteViews(c.getPackageName(),R.layout.widget);
         v.setImageViewBitmap(R.id.ring,image(e));
@@ -112,7 +117,7 @@ public class Counter extends AppWidgetProvider {
     static void refresh(Context c) { for(int id:widgets(c)) draw(c,id); }
     @Override public void onUpdate(Context c,AppWidgetManager m,int[] ids){ for(int id:ids) draw(c,id); }
     @Override public void onAppWidgetOptionsChanged(Context c,AppWidgetManager m,int id,Bundle options){ draw(c,id); }
-    @Override public void onDeleted(Context c,int[] ids){ for(int id:ids){index(c).edit().remove("widget_"+id).apply(); c.deleteSharedPreferences("countdown_"+id);} }
+    @Override public void onDeleted(Context c,int[] ids){ for(int id:ids){index(c).edit().remove("widget_"+id).remove("removed_"+id).apply(); c.deleteSharedPreferences("countdown_"+id);} }
     @Override public void onReceive(Context c,Intent i){
         super.onReceive(c,i);
         if(PIN.equals(i.getAction())) bind(c,i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,0),i.getStringExtra("key"));

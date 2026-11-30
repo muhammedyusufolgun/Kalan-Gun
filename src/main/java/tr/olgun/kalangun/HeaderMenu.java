@@ -16,7 +16,7 @@ final class HeaderMenu {
         LinearLayout options=new LinearLayout(activity);
         options.setOrientation(LinearLayout.VERTICAL);
         AlertDialog dialog=new AlertDialog.Builder(activity).setView(options).create();
-        add(options,dialog,"Takvim",0xffadede6,calendar);
+        add(options,dialog,"Yeni Sayacı Takvimden Seç",0xffadede6,calendar);
         add(options,dialog,"Tüm-Aralık",GREEN,range);
         dialog.show();
     }
@@ -25,6 +25,8 @@ final class HeaderMenu {
         Button button=new Button(options.getContext());
         button.setText(label);
         button.setAllCaps(false);
+        button.setSingleLine(true);
+        button.setAutoSizeTextTypeUniformWithConfiguration(8,16,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         button.setTextColor(Color.BLACK);
         button.setBackgroundTintList(ColorStateList.valueOf(color));
         button.setOnClickListener(v->{dialog.dismiss();action.run();});
