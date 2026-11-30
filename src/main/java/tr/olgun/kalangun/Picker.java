@@ -43,9 +43,12 @@ public class Picker extends Activity {
         }
         setResult(RESULT_CANCELED);
         ScrollView scroll=new ScrollView(this); page=new LinearLayout(this); page.setOrientation(1);
+        scroll.setFillViewport(true);
+        page.setOnClickListener(v->closeCounterMenu());
         page.setGravity(Gravity.START); scroll.addView(page); scroll.setBackgroundColor(0xfff3f6fa);
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
+        root.setOnClickListener(v->closeCounterMenu());
         root.setBackgroundColor(0xfff3f6fa);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         TextView signature=new TextView(this);
@@ -120,7 +123,7 @@ public class Picker extends Activity {
         setResult(RESULT_OK,new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,widget));finish();
     }
     Button button(String s,Runnable action){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(Color.BLACK);
-        int tint="Takvim".equals(s)?0xffadede6:"Sil".equals(s)?0xffffb9b9:0xffffefb1;
+        int tint="Takvimi Düzenle".equals(s)?0xffadede6:"Sil".equals(s)?0xffffb9b9:0xffffefb1;
         if("Tüm-Aralık".equals(s))tint=HeaderMenu.GREEN;
         if("Ana Ekrana Ekle".equals(s))tint=HeaderMenu.BLUE;
         b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(tint));b.setOnClickListener(v->action.run());return b;}
@@ -128,6 +131,11 @@ public class Picker extends Activity {
         ArrayList<String> list=new ArrayList<>();
         for(String key:idx().getAll().keySet()) if(key.startsWith("item_"))list.add(key.substring(5));
         list.sort(Comparator.comparingLong(k->Counter.event(this,k).getLong("begin",0)));return list;
+    }
+    void closeCounterMenu(){
+        if(editing.isEmpty() && resizing.isEmpty())return;
+        editing="";resizing="";
+        show();
     }
     void show(){
         page.removeAllViews();
@@ -166,7 +174,7 @@ public class Picker extends Activity {
         LinearLayout actions=new LinearLayout(this);actions.setPadding(dp(6),0,0,0);actions.setOrientation(1);
         row.addView(actions,new LinearLayout.LayoutParams(0,-2,1));
         actions.addView(button("Tüm-Aralık",()->range(key)));
-        actions.addView(button("Takvim",()->calendar(key)));
+        actions.addView(button("Takvimi Düzenle",()->calendar(key)));
             actions.addView(button("Sayı Rengi",()->palette(key,"number","Sayı Rengi")));
             actions.addView(button("Arkaplan Rengi",()->palette(key,"back","Arkaplan Rengi")));
             actions.addView(button("Çember Rengi",()->palette(key,"ring","Çember Rengi")));

@@ -21,7 +21,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify Kalan-Gun.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Kalan-Gun-1.19
+          name: Kalan-Gun-1.20
           path: Kalan-Gun.apk
       - name: Yerel yayın imzası için SDK aracını hazırla
         if: startsWith(github.ref, 'refs/heads/release/')
@@ -63,7 +63,7 @@ jobs:
           path: download/Kalan-Gun.apk
       - uses: actions/checkout@v4
         with:
-          ref: 20b3eb17a0a2b9e357864f620ce015bf84c450c6
+          ref: cedf48a8ad81c76d5e78304fe2692619ff65795a
           path: prior-version
       - name: Enable emulator acceleration
         run: sudo chmod 666 /dev/kvm
@@ -76,3 +76,18 @@ jobs:
             adb install prior-version/download/Kalan-Gun.apk
             adb install -r Kalan-Gun.apk
             python3 .github/scripts/range_smoke.py
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/release/1.20-menu'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish tested APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp download/Kalan-Gun.apk Kalan-Gun-1.20.apk
+          gh release create v1.20 Kalan-Gun-1.20.apk --target "$GITHUB_SHA" --title 'Kalan Gün 1.20' --notes 'Boş alana dokunarak sayaç menüsünü kapatabilirsiniz. Takvimi Düzenle düğmesi sayacın tarihini açar.'
